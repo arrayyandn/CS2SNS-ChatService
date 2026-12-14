@@ -11,6 +11,8 @@ import java.util.List;
 
 public class ChatClient {
 
+    private static volatile boolean intentional_user_disconnect = false;
+
     public static void main(String[] args) {
         boolean tls = Arrays.asList(args).contains("--tls");
         List<String> rest = Arrays.stream(args).filter(a -> !a.equals("--tls")).toList();
@@ -37,8 +39,11 @@ public class ChatClient {
 
             String line;
             while ((line = keyboard.readLine()) != null) {
-                out.println(line);
                 if (line.equalsIgnoreCase(ChatServer.QUIT)) {
+                    intentional_user_disconnect = true;
+                }
+                out.println(line);
+                if (intentional_user_disconnect) {
                     break;
                 }
             }
@@ -90,7 +95,9 @@ public class ChatClient {
             }
         } catch (IOException e) {
         }
-        System.out.println("Disconnected from server.");
+        if (!intentional_user_disconnect) {
+            System.out.println("Disconnected from server.");
+        }
         System.exit(0);
     }
 }
