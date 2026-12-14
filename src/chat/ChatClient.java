@@ -16,9 +16,16 @@ public class ChatClient {
     public static void main(String[] args) {
         boolean tls = Arrays.asList(args).contains("--tls");
         List<String> rest = Arrays.stream(args).filter(a -> !a.equals("--tls")).toList();
-        String host = rest.size() > 0 ? rest.get(0) : "localhost";
-        int port = rest.size() > 1 ? Integer.parseInt(rest.get(1)) : ChatServer.DEFAULT_PORT;
+        String host = rest.isEmpty() ? "localhost" : rest.get(0);
+        int port;
 
+        try {
+            port = rest.size() > 1 ? ChatServer.parsePort(rest.get(1)) : ChatServer.DEFAULT_PORT;
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            System.err.println("Usage: ChatClient [host] [port] [--tls]");
+            return;
+        }
         System.out.println("Connecting to " + host + ":" + port + (tls ? " (TLS)" : " (plaintext)"));
 
         BufferedReader keyboard = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));

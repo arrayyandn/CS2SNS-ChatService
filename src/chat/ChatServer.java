@@ -35,8 +35,15 @@ public class ChatServer {
     public static void main(String[] args) {
         boolean tls = Arrays.asList(args).contains("--tls");
         List<String> rest = Arrays.stream(args).filter(a -> !a.equals("--tls")).toList();
-        int port = rest.isEmpty() ? DEFAULT_PORT : Integer.parseInt(rest.get(0));
 
+        int port;
+        try {
+            port = rest.isEmpty() ? DEFAULT_PORT : parsePort(rest.get(0));
+        } catch (IllegalArgumentException e) {
+            System.err.println(e.getMessage());
+            System.err.println("Usage: ChatServer [port] [--tls]");
+            return;
+        }
         try {
             new ChatServer(port, tls).start();
         } catch (IOException e) {
@@ -60,6 +67,20 @@ public class ChatServer {
             throw new UnsupportedOperationException("TLS is Level 2 and not implemented yet");
         }
         return new ServerSocket(port);
+    }
+
+
+    static int parsePort(String text) {
+        try {
+            int port = Integer.parseInt(text);
+            if (port >= 1 && port <= 65535) {
+                return port;
+            }
+        } catch (NumberFormatException e) { 
+            // Handled by the throw below.
+        }
+        // Not a number or outside the range of 1-65535 (valid port values).
+        throw new IllegalArgumentException("Invalid port: " + text);
     }
 
     static String checkName(String name) {
