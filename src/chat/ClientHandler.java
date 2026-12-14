@@ -1,86 +1,18 @@
 package chat;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 
+/** Server side of one connected user. */
 public class ClientHandler implements Runnable {
 
     private final Socket socket;
-    private final ChatServer server;
-    private PrintWriter out;
-    private String username = "";
 
-    public ClientHandler(Socket socket, ChatServer server) {
+    public ClientHandler(Socket socket) {
         this.socket = socket;
-        this.server = server;
-    }
-
-    String getUsername() {
-        return username;
-    }
-
-    synchronized void send(String line) {
-        if (out != null) {
-            out.println(line);
-        }
     }
 
     @Override
     public void run() {
-        boolean joined = false;
-        try (socket;
-             BufferedReader in = new BufferedReader(
-                     new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-             PrintWriter writer = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8)) {
-
-            synchronized (this) {
-                out = writer;
-            }
-
-            joined = chooseName(in);
-            if (!joined) {
-                return;
-            }
-
-            String line;
-            while ((line = in.readLine()) != null) {
-                if (line.equalsIgnoreCase(ChatServer.QUIT)) {
-                    break;
-                }
-                if (!line.isBlank()) {
-                    server.post(this, line);
-                }
-            }
-        } catch (IOException e) {
-        } finally {
-            if (joined) {
-                server.leave(this);
-            } else {
-                ChatServer.log("Connection from " + socket.getRemoteSocketAddress() + " closed before joining");
-            }
-        }
-    }
-
-    private boolean chooseName(BufferedReader in) throws IOException {
-        String name;
-        while ((name = in.readLine()) != null) {
-            name = name.trim();
-            String problem = ChatServer.checkName(name);
-            if (problem != null) {
-                send(ChatServer.NAME_REJECTED + problem);
-                continue;
-            }
-            username = name;
-            if (server.join(this)) {
-                return true;
-            }
-            username = "";
-            send(ChatServer.NAME_REJECTED + "'" + name + "' is already in the chat");
-        }
-        return false;
+        // TODO: read this user's name and messages, and broadcast each message to everyone.
     }
 }

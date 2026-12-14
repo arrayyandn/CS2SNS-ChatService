@@ -1,14 +1,9 @@
 package chat;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
-import java.net.Socket;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
+/** Joins the group chat. Usage: ChatClient [host] [port] [--tls] */
 public class ChatClient {
 
     public static void main(String[] args) {
@@ -19,78 +14,7 @@ public class ChatClient {
 
         System.out.println("Connecting to " + host + ":" + port + (tls ? " (TLS)" : " (plaintext)"));
 
-        BufferedReader keyboard = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
-
-        try (Socket socket = openSocket(host, port, tls);
-             BufferedReader in = new BufferedReader(
-                     new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-             PrintWriter out = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8)) {
-
-            if (!join(keyboard, in, out)) {
-                return;
-            }
-            System.out.println("Type a message and press Enter. Type " + ChatServer.QUIT + " to leave.");
-
-            Thread receiver = new Thread(() -> receive(in));
-            receiver.setDaemon(true);
-            receiver.start();
-
-            String line;
-            while ((line = keyboard.readLine()) != null) {
-                out.println(line);
-                if (line.equalsIgnoreCase(ChatServer.QUIT)) {
-                    break;
-                }
-            }
-        } catch (IOException e) {
-            System.out.println("Could not connect: " + e.getMessage());
-        }
-    }
-
-    private static Socket openSocket(String host, int port, boolean tls) throws IOException {
-        if (tls) {
-            throw new UnsupportedOperationException("TLS is Level 2 and not implemented yet");
-        }
-        return new Socket(host, port);
-    }
-
-    private static boolean join(BufferedReader keyboard, BufferedReader in, PrintWriter out) throws IOException {
-        while (true) {
-            System.out.print("Username: ");
-            String name = keyboard.readLine();
-            if (name == null) {
-                return false;
-            }
-            out.println(name);
-
-            String reply;
-            do {
-                reply = in.readLine();
-                if (reply == null) {
-                    System.out.println("Server closed the connection.");
-                    return false;
-                }
-            } while (!reply.startsWith(ChatServer.NAME_ACCEPTED) && !reply.startsWith(ChatServer.NAME_REJECTED));
-
-            if (reply.startsWith(ChatServer.NAME_ACCEPTED)) {
-                System.out.println("Joined the chat as " + reply.substring(ChatServer.NAME_ACCEPTED.length()));
-                return true;
-            }
-            System.out.println("Name not accepted: " + reply.substring(ChatServer.NAME_REJECTED.length()));
-        }
-    }
-
-    private static void receive(BufferedReader in) {
-        try {
-            String line;
-            while ((line = in.readLine()) != null) {
-                if (line.startsWith(ChatServer.MSG)) {
-                    System.out.println(line.substring(ChatServer.MSG.length()));
-                }
-            }
-        } catch (IOException e) {
-        }
-        System.out.println("Disconnected from server.");
-        System.exit(0);
+        // TODO: connect with a Socket (SSLSocket when tls), ask for a username,
+        // print incoming messages on one thread and send typed lines on this one.
     }
 }
