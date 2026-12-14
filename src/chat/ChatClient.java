@@ -105,6 +105,8 @@ public class ChatClient {
                 }
             }
         } catch (IOException e) {
+            // Socket closed: either the user quit or a server
+            // stopped or dropped the connection.
         }
         if (!userQuit) {
             System.out.println("Disconnected from server.");

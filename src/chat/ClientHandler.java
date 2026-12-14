@@ -56,6 +56,7 @@ public class ClientHandler implements Runnable {
                 }
             }
         } catch (IOException e) {
+            ChatServer.log("Lost connection to " + socket.getRemoteSocketAddress() + ": " + e.getMessage());
         } finally {
             if (joined) {
                 server.leave(this);
