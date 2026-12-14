@@ -29,7 +29,7 @@ public class ChatClient {
             if (!join(keyboard, in, out)) {
                 return;
             }
-            System.out.println("Type a message and press Enter. Type " + Protocol.QUIT + " to leave.");
+            System.out.println("Type a message and press Enter. Type " + ChatServer.QUIT + " to leave.");
 
             Thread receiver = new Thread(() -> receive(in));
             receiver.setDaemon(true);
@@ -38,7 +38,7 @@ public class ChatClient {
             String line;
             while ((line = keyboard.readLine()) != null) {
                 out.println(line);
-                if (line.equalsIgnoreCase(Protocol.QUIT)) {
+                if (line.equalsIgnoreCase(ChatServer.QUIT)) {
                     break;
                 }
             }
@@ -70,13 +70,13 @@ public class ChatClient {
                     System.out.println("Server closed the connection.");
                     return false;
                 }
-            } while (!reply.startsWith(Protocol.NAME_ACCEPTED) && !reply.startsWith(Protocol.NAME_REJECTED));
+            } while (!reply.startsWith(ChatServer.NAME_ACCEPTED) && !reply.startsWith(ChatServer.NAME_REJECTED));
 
-            if (reply.startsWith(Protocol.NAME_ACCEPTED)) {
-                System.out.println("Joined the chat as " + reply.substring(Protocol.NAME_ACCEPTED.length()));
+            if (reply.startsWith(ChatServer.NAME_ACCEPTED)) {
+                System.out.println("Joined the chat as " + reply.substring(ChatServer.NAME_ACCEPTED.length()));
                 return true;
             }
-            System.out.println("Name not accepted: " + reply.substring(Protocol.NAME_REJECTED.length()));
+            System.out.println("Name not accepted: " + reply.substring(ChatServer.NAME_REJECTED.length()));
         }
     }
 
@@ -84,8 +84,8 @@ public class ChatClient {
         try {
             String line;
             while ((line = in.readLine()) != null) {
-                if (line.startsWith(Protocol.MSG)) {
-                    System.out.println(line.substring(Protocol.MSG.length()));
+                if (line.startsWith(ChatServer.MSG)) {
+                    System.out.println(line.substring(ChatServer.MSG.length()));
                 }
             }
         } catch (IOException e) {

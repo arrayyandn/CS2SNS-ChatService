@@ -48,7 +48,7 @@ public class ClientHandler implements Runnable {
 
             String line;
             while ((line = in.readLine()) != null) {
-                if (line.equalsIgnoreCase(Protocol.QUIT)) {
+                if (line.equalsIgnoreCase(ChatServer.QUIT)) {
                     break;
                 }
                 if (!line.isBlank()) {
@@ -69,9 +69,9 @@ public class ClientHandler implements Runnable {
         String name;
         while ((name = in.readLine()) != null) {
             name = name.trim();
-            String problem = Protocol.checkName(name);
+            String problem = ChatServer.checkName(name);
             if (problem != null) {
-                send(Protocol.NAME_REJECTED + problem);
+                send(ChatServer.NAME_REJECTED + problem);
                 continue;
             }
             username = name;
@@ -79,7 +79,7 @@ public class ClientHandler implements Runnable {
                 return true;
             }
             username = "";
-            send(Protocol.NAME_REJECTED + "'" + name + "' is already in the chat");
+            send(ChatServer.NAME_REJECTED + "'" + name + "' is already in the chat");
         }
         return false;
     }
