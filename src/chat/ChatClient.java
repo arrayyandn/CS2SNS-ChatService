@@ -11,7 +11,7 @@ import java.util.List;
 
 public class ChatClient {
 
-    private static volatile boolean intentional_user_disconnect = false;
+    private static volatile boolean userQuit = false;
 
     public static void main(String[] args) {
         boolean tls = Arrays.asList(args).contains("--tls");
@@ -23,10 +23,21 @@ public class ChatClient {
 
         BufferedReader keyboard = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
 
-        try (Socket socket = openSocket(host, port, tls);
-             BufferedReader in = new BufferedReader(
-                     new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
-             PrintWriter out = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8)) {
+        Socket socket;
+        try {
+            socket = openSocket(host, port, tls);
+        } catch (IOException e) {
+            System.out.println("Could not connect: " + e.getMessage());
+            return;
+        }
+
+        try (
+            socket; 
+            BufferedReader in = new BufferedReader(
+                new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
+            );
+            PrintWriter out = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8)
+        ) {
 
             if (!join(keyboard, in, out)) {
                 return;
@@ -40,16 +51,16 @@ public class ChatClient {
             String line;
             while ((line = keyboard.readLine()) != null) {
                 if (line.equalsIgnoreCase(ChatServer.QUIT)) {
-                    intentional_user_disconnect = true;
+                    userQuit = true;
                 }
                 out.println(line);
-                if (intentional_user_disconnect) {
+                if (userQuit) {
                     break;
                 }
             }
         } catch (IOException e) {
-            System.out.println("Could not connect: " + e.getMessage());
-        }
+            System.out.println("Connection Lost: " + e.getMessage());
+        }  
     }
 
     private static Socket openSocket(String host, int port, boolean tls) throws IOException {
@@ -95,7 +106,7 @@ public class ChatClient {
             }
         } catch (IOException e) {
         }
-        if (!intentional_user_disconnect) {
+        if (!userQuit) {
             System.out.println("Disconnected from server.");
         }
         System.exit(0);
