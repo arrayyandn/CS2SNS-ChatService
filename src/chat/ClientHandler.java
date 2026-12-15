@@ -6,6 +6,9 @@ import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
 
 /**
  * Server-side handler for one connected user, run on its own thread.
@@ -42,6 +45,13 @@ public class ClientHandler implements Runnable {
                      new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
              PrintWriter writer = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8)) {
 
+            if (socket instanceof SSLSocket secure) {
+                secure.startHandshake();
+                SSLSession session = secure.getSession();
+                ChatServer.log("TLS handshake with " + socket.getRemoteSocketAddress() + ": "
+                        + session.getProtocol() + ", " + session.getCipherSuite());
+            }
+
             synchronized (this) {
                 out = writer;
             }
@@ -60,6 +70,8 @@ public class ClientHandler implements Runnable {
                     server.post(this, line);
                 }
             }
+        } catch (SSLException e) {
+            ChatServer.log("TLS failed with " + socket.getRemoteSocketAddress() + ": " + e.getMessage());
         } catch (IOException e) {
             ChatServer.log("Lost connection to " + socket.getRemoteSocketAddress() + ": " + e.getMessage());
         } finally {
