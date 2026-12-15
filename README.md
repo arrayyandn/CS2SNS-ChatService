@@ -28,3 +28,39 @@ Once support ends, any security bug found later stays unfixed. For example, JDK 
 1. Install the **Extension Pack for Java** (VS Code offers it when you open the folder).
 2. Put source files in `src/`. Compiled classes go to `bin/`, which git ignores.
 3. Open a class with a `main` method and press **F5** to run it in the terminal.
+
+### 3. Set up TLS (level 2)
+
+From the project root
+
+```
+mkdir certs
+keytool -genkeypair -alias chat-server -keyalg RSA -keysize 3072 -validity 365 -dname "CN=ChatServer" -ext "SAN=dns:localhost,ip:127.0.0.1" -keystore certs/server.p12 -storetype PKCS12
+keytool -exportcert -alias chat-server -keystore certs/server.p12 -rfc -file certs/server.crt
+```
+For clients on another machine:
+
+1. Add the server's IP to the SAN list, e.g. `-ext "SAN=dns:localhost,ip:127.0.0.1,ip:192.168.1.23"`.
+2. Copy `certs/server.crt` into the client's `certs/` folder.
+3. Do not share or commit `certs/server.p12`.
+
+### 4. Keystore password
+
+Set `CHAT_KEYSTORE_PASSWORD` before starting the server, or type the password when prompted.
+
+PowerShell:
+```
+$env:CHAT_KEYSTORE_PASSWORD = "your-password"
+java -cp bin chat.ChatServer --tls
+Remove-Item Env:CHAT_KEYSTORE_PASSWORD
+```
+
+macOS / Linux:
+```
+export CHAT_KEYSTORE_PASSWORD="your-password"
+java -cp bin chat.ChatServer --tls
+unset CHAT_KEYSTORE_PASSWORD
+```
+VS Code: run **Server (TLS)** and type the password when prompted.
+
+Do not put the password in `launch.json` or use `setx`.
