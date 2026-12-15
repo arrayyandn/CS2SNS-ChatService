@@ -9,6 +9,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
+
+/**
+ * Command-line chat client: connects to a ChatServer, sends what the user types
+ * and prints messages from everyone else. Type /quit to leave.
+ *
+ * <p>Usage: {@code ChatClient [host] [port] [--tls]}
+ */
 public class ChatClient {
 
     private static volatile boolean userQuit = false;

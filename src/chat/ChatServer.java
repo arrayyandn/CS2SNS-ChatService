@@ -10,6 +10,13 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 
+
+/**
+ * Hosts the group chat: accepts client connections and broadcasts each
+ * message to every connected user.
+ *
+ * <p>Usage: {@code ChatServer [port] [--tls]}, where port is 1-65535.
+ */
 public class ChatServer {
 
     static final int DEFAULT_PORT = 6789;

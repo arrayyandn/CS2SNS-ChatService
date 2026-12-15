@@ -7,6 +7,11 @@ import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * Server-side handler for one connected user, run on its own thread.
+ * Reads the user's chosen name, then passes each message they send to the
+ * server for broadcasting, and removes them from the chat when they leave.
+ */
 public class ClientHandler implements Runnable {
 
     private final Socket socket;
