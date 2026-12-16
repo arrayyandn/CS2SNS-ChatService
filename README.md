@@ -31,7 +31,39 @@ Once support ends, any security bug found later stays unfixed. For example, JDK 
 
 ### 3. Set up TLS (level 2)
 
-From the project root
+Run commands from the project root. Choose one setup method.
+
+#### Windows PowerShell with a generated password
+
+For a new keystore, run this once. For a remote client, include the server's LAN IP
+in the SAN list before generating the certificate, as described below.
+
+```powershell
+.\scripts\Invoke-WithKeystorePassword.ps1 -Generate -Command {
+    keytool -genkeypair -alias chat-server -keyalg RSA -keysize 3072 -validity 365 -dname "CN=ChatServer" -ext "SAN=dns:localhost,ip:127.0.0.1" -keystore certs/server.p12 -storetype PKCS12 -storepass:env CHAT_KEYSTORE_PASSWORD
+    if ($LASTEXITCODE -ne 0) { throw "Keystore creation failed" }
+    keytool -exportcert -alias chat-server -keystore certs/server.p12 -rfc -file certs/server.crt -storepass:env CHAT_KEYSTORE_PASSWORD
+    if ($LASTEXITCODE -ne 0) { throw "Certificate export failed" }
+}
+```
+
+The script generates 32 random bytes, encodes them as Base64 and saves the password
+using [Windows DPAPI](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/convertfrom-securestring)
+in `certs/keystore-password.dpapi`. Keep this file and the keystore private.
+Use the same Windows account and computer to reopen it. If setup fails after the
+password is saved, omit `-Generate` to reuse it and retry only the failed steps.
+
+After compiling the project, start the TLS server in the VS Code PowerShell terminal.
+The standard F5 configuration does not load the saved password.
+
+```powershell
+.\scripts\Invoke-WithKeystorePassword.ps1 -Command { java -cp bin chat.ChatServer --tls }
+```
+
+Only run trusted commands inside the block. They and their child processes can read
+`CHAT_KEYSTORE_PASSWORD`. The script restores the previous value when the block ends.
+
+#### Manual setup with a password prompt
 
 ```
 mkdir certs
@@ -44,22 +76,12 @@ For clients on another machine:
 2. Copy `certs/server.crt` into the client's `certs/` folder.
 3. Do not share or commit `certs/server.p12`.
 
-### 4. Keystore password
+### 4. Starting the server with a manually chosen password
 
-Set `CHAT_KEYSTORE_PASSWORD` before starting the server, or type the password when prompted.
+Run the server in an interactive terminal and enter the password when prompted.
 
-PowerShell:
 ```
-$env:CHAT_KEYSTORE_PASSWORD = "your-password"
 java -cp bin chat.ChatServer --tls
-Remove-Item Env:CHAT_KEYSTORE_PASSWORD
-```
-
-macOS / Linux:
-```
-export CHAT_KEYSTORE_PASSWORD="your-password"
-java -cp bin chat.ChatServer --tls
-unset CHAT_KEYSTORE_PASSWORD
 ```
 VS Code: run **Server (TLS)** and type the password when prompted.
 
