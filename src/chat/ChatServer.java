@@ -39,6 +39,7 @@ public class ChatServer {
     static final String MSG = "MSG ";
     static final String QUIT = "/quit";
     static final int MAX_NAME_LENGTH = 20;
+    static final int MAX_MESSAGE_LENGTH = 500;
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
