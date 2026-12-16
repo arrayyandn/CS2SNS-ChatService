@@ -134,10 +134,10 @@ public class ChatServer {
             if (port >= 1 && port <= 65535) {
                 return port;
             }
-        } catch (NumberFormatException e) { 
-            
+        } catch (NumberFormatException e) {
+            // Handled by the throw below.
         }
-        
+        // Not a number or outside the range of 1-65535 (valid port values).
         throw new IllegalArgumentException("Invalid port: " + text);
     }
 
