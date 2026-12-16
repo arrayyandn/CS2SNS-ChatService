@@ -59,7 +59,7 @@ public class ChatClient {
         }
 
         try (
-            socket; 
+            socket;
             BufferedReader in = new BufferedReader(
                 new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
             );
@@ -87,7 +87,7 @@ public class ChatClient {
             }
         } catch (IOException e) {
             System.out.println("Connection Lost: " + e.getMessage());
-        }  
+        }
     }
 
     private static Socket openSocket(String host, int port, boolean tls) throws IOException {

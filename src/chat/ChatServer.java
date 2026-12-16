@@ -57,6 +57,7 @@ public class ChatServer {
         List<String> rest = Arrays.stream(args).filter(a -> !a.equals("--tls")).toList();
 
         int port;
+
         try {
             port = rest.isEmpty() ? DEFAULT_PORT : parsePort(rest.get(0));
         } catch (IllegalArgumentException e) {
@@ -64,6 +65,7 @@ public class ChatServer {
             System.err.println("Usage: ChatServer [port] [--tls]");
             return;
         }
+
         try {
             new ChatServer(port, tls).start();
         } catch (IOException e) {
@@ -86,8 +88,9 @@ public class ChatServer {
         if (!tls) {
             return new ServerSocket(port);
         }
-        
+
         char[] password = keystorePassword();
+
         try (InputStream in = new FileInputStream(KEYSTORE_FILE)) {
             KeyStore keyStore = KeyStore.getInstance("PKCS12");
             keyStore.load(in, password);
@@ -101,8 +104,10 @@ public class ChatServer {
             SSLServerSocket server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(port);
             server.setEnabledProtocols(new String[] {TLS_VERSION});
             return server;
+
         } catch (GeneralSecurityException e) {
             throw new IOException("TLS setup failed: " + e.getMessage(), e);
+
         } finally {
             Arrays.fill(password, '\0');
         }
@@ -115,6 +120,7 @@ public class ChatServer {
         if (fromEnv != null && !fromEnv.isEmpty()) {
             return fromEnv.toCharArray();
         }
+
         Console console = System.console();
         if (console != null) {
             char[] typed = console.readPassword("Keystore password: ");
@@ -122,6 +128,7 @@ public class ChatServer {
                 return typed;
             }
         }
+
         System.out.print("Keystore password: ");
         Scanner scanner = new Scanner(System.in);
         return scanner.hasNextLine() ? scanner.nextLine().toCharArray() : new char[0];
@@ -145,12 +152,15 @@ public class ChatServer {
         if (name.isEmpty()) {
             return "name can't be empty";
         }
+
         if (name.length() > MAX_NAME_LENGTH) {
             return "name must be at most " + MAX_NAME_LENGTH + " characters";
         }
+
         if (!name.matches("[A-Za-z0-9_-]+")) {
             return "use only letters, digits, _ or -";
         }
+
         return null;
     }
 
@@ -160,6 +170,7 @@ public class ChatServer {
                 return false;
             }
         }
+
         members.add(user);
         user.send(NAME_ACCEPTED + user.getUsername());
         log(user.getUsername() + " joined (" + members.size() + " online)");
