@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocket;
@@ -45,6 +47,8 @@ public class ClientHandler implements Runnable {
                      new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
              PrintWriter writer = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8)) {
 
+            socket.setSoTimeout(ChatServer.JOIN_TIMEOUT_MS);
+
             if (socket instanceof SSLSocket secure) {
                 secure.startHandshake();
                 SSLSession session = secure.getSession();
@@ -61,8 +65,10 @@ public class ClientHandler implements Runnable {
                 return;
             }
 
+            socket.setSoTimeout(0);
+
             String line;
-            while ((line = in.readLine()) != null) {
+            while ((line = readLine(in)) != null) {
                 if (line.equalsIgnoreCase(ChatServer.QUIT)) {
                     break;
                 }
@@ -72,9 +78,12 @@ public class ClientHandler implements Runnable {
             }
         } catch (SSLException e) {
             ChatServer.log("TLS failed with " + socket.getRemoteSocketAddress() + ": " + e.getMessage());
+        } catch (SocketTimeoutException e) {
+            ChatServer.log(socket.getRemoteSocketAddress() + " took too long to join");
         } catch (IOException e) {
             ChatServer.log("Lost connection to " + socket.getRemoteSocketAddress() + ": " + e.getMessage());
         } finally {
+            server.connectionClosed();
             if (joined) {
                 server.leave(this);
             } else {
@@ -85,7 +94,7 @@ public class ClientHandler implements Runnable {
 
     private boolean chooseName(BufferedReader in) throws IOException {
         String name;
-        while ((name = in.readLine()) != null) {
+        while ((name = readLine(in)) != null) {
             name = name.trim();
             String problem = ChatServer.checkName(name);
             if (problem != null) {
@@ -100,5 +109,27 @@ public class ClientHandler implements Runnable {
             send(ChatServer.NAME_REJECTED + "'" + name + "' is already in the chat");
         }
         return false;
+    }
+
+    /** Reads one line, but gives up if it's longer than MAX_MESSAGE_LENGTH,
+     * so one client can't fill the server's memory.
+     */
+    private static String readLine(BufferedReader in) throws IOException {
+        StringBuilder line = new StringBuilder();
+        int c;
+
+        while ((c = in.read()) != -1) {
+            if (c == '\n') {
+                return line.toString();
+            }
+            if (c == '\r') {
+                continue;
+            }
+            if (line.length() >= ChatServer.MAX_MESSAGE_LENGTH) {
+                throw new IOException("message longer than " + ChatServer.MAX_MESSAGE_LENGTH + " characters");
+            }
+            line.append((char) c);
+        }
+        return line.isEmpty() ? null : line.toString();
     }
 }
