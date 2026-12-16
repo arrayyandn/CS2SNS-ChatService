@@ -1,14 +1,23 @@
 package chat;
 
+import java.io.Console;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Scanner;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLServerSocket;
 
 
 /**
@@ -20,6 +29,10 @@ import java.util.concurrent.CopyOnWriteArraySet;
 public class ChatServer {
 
     static final int DEFAULT_PORT = 6789;
+
+    static final String TLS_VERSION = "TLSv1.3";
+    static final String KEYSTORE_FILE = "certs/server.p12";
+    static final String PASSWORD_ENV = "CHAT_KEYSTORE_PASSWORD";
 
     static final String NAME_ACCEPTED = "NAMEOK ";
     static final String NAME_REJECTED = "NAMEBAD ";
@@ -44,6 +57,7 @@ public class ChatServer {
         List<String> rest = Arrays.stream(args).filter(a -> !a.equals("--tls")).toList();
 
         int port;
+
         try {
             port = rest.isEmpty() ? DEFAULT_PORT : parsePort(rest.get(0));
         } catch (IllegalArgumentException e) {
@@ -51,6 +65,7 @@ public class ChatServer {
             System.err.println("Usage: ChatServer [port] [--tls]");
             return;
         }
+
         try {
             new ChatServer(port, tls).start();
         } catch (IOException e) {
@@ -70,10 +85,53 @@ public class ChatServer {
     }
 
     private ServerSocket openServerSocket() throws IOException {
-        if (tls) {
-            throw new UnsupportedOperationException("TLS is Level 2 and not implemented yet");
+        if (!tls) {
+            return new ServerSocket(port);
         }
-        return new ServerSocket(port);
+
+        char[] password = keystorePassword();
+
+        try (InputStream in = new FileInputStream(KEYSTORE_FILE)) {
+            KeyStore keyStore = KeyStore.getInstance("PKCS12");
+            keyStore.load(in, password);
+
+            KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+            kmf.init(keyStore, password);
+
+            SSLContext context = SSLContext.getInstance(TLS_VERSION);
+            context.init(kmf.getKeyManagers(), null, null);
+
+            SSLServerSocket server = (SSLServerSocket) context.getServerSocketFactory().createServerSocket(port);
+            server.setEnabledProtocols(new String[] {TLS_VERSION});
+            return server;
+
+        } catch (GeneralSecurityException e) {
+            throw new IOException("TLS setup failed: " + e.getMessage(), e);
+
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+
+
+    @SuppressWarnings("resource")
+    private static char[] keystorePassword() {
+        String fromEnv = System.getenv(PASSWORD_ENV);
+        if (fromEnv != null && !fromEnv.isEmpty()) {
+            return fromEnv.toCharArray();
+        }
+
+        Console console = System.console();
+        if (console != null) {
+            char[] typed = console.readPassword("Keystore password: ");
+            if (typed != null) {
+                return typed;
+            }
+        }
+
+        System.out.print("Keystore password: ");
+        Scanner scanner = new Scanner(System.in);
+        return scanner.hasNextLine() ? scanner.nextLine().toCharArray() : new char[0];
     }
 
 
@@ -83,7 +141,7 @@ public class ChatServer {
             if (port >= 1 && port <= 65535) {
                 return port;
             }
-        } catch (NumberFormatException e) { 
+        } catch (NumberFormatException e) {
             // Handled by the throw below.
         }
         // Not a number or outside the range of 1-65535 (valid port values).
@@ -94,12 +152,15 @@ public class ChatServer {
         if (name.isEmpty()) {
             return "name can't be empty";
         }
+
         if (name.length() > MAX_NAME_LENGTH) {
             return "name must be at most " + MAX_NAME_LENGTH + " characters";
         }
+
         if (!name.matches("[A-Za-z0-9_-]+")) {
             return "use only letters, digits, _ or -";
         }
+
         return null;
     }
 
@@ -109,6 +170,7 @@ public class ChatServer {
                 return false;
             }
         }
+
         members.add(user);
         user.send(NAME_ACCEPTED + user.getUsername());
         log(user.getUsername() + " joined (" + members.size() + " online)");

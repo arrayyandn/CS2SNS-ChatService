@@ -1,13 +1,24 @@
 package chat;
 
 import java.io.BufferedReader;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
+import java.security.KeyStore;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
 import java.util.Arrays;
 import java.util.List;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.TrustManagerFactory;
 
 
 /**
@@ -17,6 +28,8 @@ import java.util.List;
  * <p>Usage: {@code ChatClient [host] [port] [--tls]}
  */
 public class ChatClient {
+
+    static final String SERVER_CERT_FILE = "certs/server.crt";
 
     private static volatile boolean userQuit = false;
 
@@ -46,7 +59,7 @@ public class ChatClient {
         }
 
         try (
-            socket; 
+            socket;
             BufferedReader in = new BufferedReader(
                 new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)
             );
@@ -74,14 +87,46 @@ public class ChatClient {
             }
         } catch (IOException e) {
             System.out.println("Connection Lost: " + e.getMessage());
-        }  
+        }
     }
 
     private static Socket openSocket(String host, int port, boolean tls) throws IOException {
-        if (tls) {
-            throw new UnsupportedOperationException("TLS is Level 2 and not implemented yet");
+        if (!tls) {
+            return new Socket(host, port);
         }
-        return new Socket(host, port);
+        // Trust only our own server's certificate, not every certificate Java trusts by default.
+        SSLContext context;
+        try (InputStream in = new FileInputStream(SERVER_CERT_FILE)) {
+            Certificate serverCert = CertificateFactory.getInstance("X.509").generateCertificate(in);
+            KeyStore trusted = KeyStore.getInstance(KeyStore.getDefaultType());
+            trusted.load(null, null);
+            trusted.setCertificateEntry("chat-server", serverCert);
+
+            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+            tmf.init(trusted);
+
+            context = SSLContext.getInstance(ChatServer.TLS_VERSION);
+            context.init(null, tmf.getTrustManagers(), null);
+        } catch (GeneralSecurityException e) {
+            throw new IOException("TLS setup failed: " + e.getMessage(), e);
+        }
+
+        SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket(host, port);
+        try {
+            // TLS 1.3 only, and check the certificate was issued for the host we connected to.
+            SSLParameters params = socket.getSSLParameters();
+            params.setProtocols(new String[] {ChatServer.TLS_VERSION});
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            socket.setSSLParameters(params);
+
+            socket.startHandshake();
+            SSLSession session = socket.getSession();
+            System.out.println("Secure connection: " + session.getProtocol() + ", " + session.getCipherSuite());
+            return socket;
+        } catch (IOException e) {
+            socket.close();
+            throw e;
+        }
     }
 
     private static boolean join(BufferedReader keyboard, BufferedReader in, PrintWriter out) throws IOException {
