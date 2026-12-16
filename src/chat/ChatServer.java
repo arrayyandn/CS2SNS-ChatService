@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicInteger;
+
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
@@ -40,10 +42,13 @@ public class ChatServer {
     static final String QUIT = "/quit";
     static final int MAX_NAME_LENGTH = 20;
     static final int MAX_MESSAGE_LENGTH = 500;
+    static final int JOIN_TIMEOUT_MS = 30_000;
+    static final int MAX_CONNECTIONS = 20;
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss");
 
     private final Set<ClientHandler> members = new CopyOnWriteArraySet<>();
+    private final AtomicInteger connections = new AtomicInteger();
 
     private final int port;
     private final boolean tls;
@@ -79,6 +84,12 @@ public class ChatServer {
             log("Server on port " + port + (tls ? " (TLS)" : " (plaintext)") + ", waiting for users");
             while (true) {
                 Socket socket = server.accept();
+                if (connections.incrementAndGet() > MAX_CONNECTIONS) {
+                    connections.decrementAndGet();
+                    log("Refused " + socket.getRemoteSocketAddress() + ": server full");
+                    socket.close();
+                    continue;
+                }
                 log("Connection from " + socket.getRemoteSocketAddress());
                 new Thread(new ClientHandler(socket, this)).start();
             }
@@ -177,6 +188,10 @@ public class ChatServer {
         log(user.getUsername() + " joined (" + members.size() + " online)");
         broadcast("* " + user.getUsername() + " joined the chat");
         return true;
+    }
+
+    void connectionClosed() {
+        connections.decrementAndGet();
     }
 
     void leave(ClientHandler user) {

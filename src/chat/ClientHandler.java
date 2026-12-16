@@ -5,7 +5,9 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.SSLSocket;
@@ -45,6 +47,8 @@ public class ClientHandler implements Runnable {
                      new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
              PrintWriter writer = new PrintWriter(socket.getOutputStream(), true, StandardCharsets.UTF_8)) {
 
+            socket.setSoTimeout(ChatServer.JOIN_TIMEOUT_MS);
+
             if (socket instanceof SSLSocket secure) {
                 secure.startHandshake();
                 SSLSession session = secure.getSession();
@@ -61,6 +65,8 @@ public class ClientHandler implements Runnable {
                 return;
             }
 
+            socket.setSoTimeout(0);
+
             String line;
             while ((line = readLine(in)) != null) {
                 if (line.equalsIgnoreCase(ChatServer.QUIT)) {
@@ -72,9 +78,12 @@ public class ClientHandler implements Runnable {
             }
         } catch (SSLException e) {
             ChatServer.log("TLS failed with " + socket.getRemoteSocketAddress() + ": " + e.getMessage());
+        } catch (SocketTimeoutException e) {
+            ChatServer.log(socket.getRemoteSocketAddress() + " took too long to join");
         } catch (IOException e) {
             ChatServer.log("Lost connection to " + socket.getRemoteSocketAddress() + ": " + e.getMessage());
         } finally {
+            server.connectionClosed();
             if (joined) {
                 server.leave(this);
             } else {
