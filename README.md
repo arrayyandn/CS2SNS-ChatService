@@ -155,3 +155,49 @@ After testing, we removed the temporary rule and restored both original
 exceptions. The restricted configuration was temporary. If repeating the
 test, check the active profile with `Get-NetConnectionProfile` and confirm
 both addresses and the Java path still match before enabling a rule.
+
+## Level 5 — Compare plaintext and TLS traffic in Wireshark
+
+Run the server and both clients on one Windows computer. Install
+[Wireshark](https://www.wireshark.org/download.html) with Npcap and complete
+the Level 2 TLS setup for `localhost`. Use test messages only. Save captures
+and screenshots outside the repository because the plaintext capture contains
+the conversation.
+
+### Capture the same conversation twice
+
+| Run | VS Code server | VS Code client (launch twice) | Capture file |
+|---|---|---|---|
+| Plaintext | **Server** | **Client** | `01-plaintext.pcapng` |
+| TLS | **Server (TLS)** | **Client (TLS)** | `02-tls.pcapng` |
+
+Follow these steps once for each row, starting with plaintext.
+
+1. In Wireshark, select **Adapter for loopback traffic capture**. Set the
+   **capture filter** to `tcp port 6789` and start a fresh capture before
+   launching the clients so the handshake is included.
+2. In VS Code, use **Run and Debug** to start the server and two clients
+   from the same row above. Join as Rayyan and Muhammad. For the TLS run,
+   check that both clients report TLS 1.3.
+3. Once both users have joined, send `This is a confidential message for CS2SNS.`
+   as Rayyan. Reply with `I have received your confidential message.` as
+   Muhammad. Confirm both clients display both messages.
+4. Enter `/quit` in each client. Stop the capture, save it under the filename
+   above and stop the server to free port 6789.
+
+### Compare the captures
+
+- **Plaintext** — Open `01-plaintext.pcapng`. Right-click a packet carrying
+  chat data and choose **Follow → TCP Stream**. Select **ASCII** and capture
+  a screenshot showing both usernames and the readable messages.
+- **TLS** — Open `02-tls.pcapng` and use the **display filter** `tls`.
+  Select a TLS 1.3 **Application Data** packet from the message exchange.
+  Expand **Transport Layer Security** and the record layer, then select
+  **Encrypted Application Data**. Capture the packet list, expanded details
+  and highlighted bytes in one screenshot. Frame 69 was an example in our
+  capture. Frame numbers vary between runs.
+
+In our test, **Follow → TCP Stream** showed both messages in plaintext.
+With TLS 1.3, neither username nor either message was readable in the
+captured stream without session keys. The loopback IP addresses, TCP ports,
+packet sizes and timing remained visible.
