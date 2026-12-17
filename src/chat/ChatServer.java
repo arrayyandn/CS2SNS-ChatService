@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.time.LocalTime;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.KeyManagerFactory;
@@ -127,10 +130,15 @@ public class ChatServer {
 
 
     @SuppressWarnings("resource")
-    private static char[] keystorePassword() {
+    private static char[] keystorePassword() throws IOException {
         String fromEnv = System.getenv(PASSWORD_ENV);
         if (fromEnv != null && !fromEnv.isEmpty()) {
             return fromEnv.toCharArray();
+        }
+
+        Path saved = Path.of("certs", "keystore-password.dpapi");
+        if (System.getProperty("os.name").startsWith("Windows") && Files.isRegularFile(saved)) {
+            return readWindowsPassword(saved);
         }
 
         Console console = System.console();
@@ -144,6 +152,48 @@ public class ChatServer {
         System.out.print("Keystore password: ");
         Scanner scanner = new Scanner(System.in);
         return scanner.hasNextLine() ? scanner.nextLine().toCharArray() : new char[0];
+    }
+
+    // Windows PowerShell decrypts the saved DPAPI value under the current account.
+    // Its output goes only to this process through a private pipe.
+    private static char[] readWindowsPassword(Path saved) throws IOException {
+        Path powershell = Path.of(System.getenv("SystemRoot"), "System32", "WindowsPowerShell",
+                "v1.0", "powershell.exe");
+        // Avoid loading incompatible PowerShell 7 modules from an inherited module path.
+        String command = "$ErrorActionPreference = 'Stop'; "
+                + "Import-Module ($PSHOME + '\\Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1'); "
+                + "$secret = ConvertTo-SecureString ([Console]::ReadLine()); "
+                + "try { [Console]::Write([Net.NetworkCredential]::new('', $secret).Password) } "
+                + "finally { $secret.Dispose() }";
+        ProcessBuilder builder = new ProcessBuilder(powershell.toString(), "-NoProfile", "-NonInteractive",
+                "-Command", command);
+        Process helper = builder.redirectInput(saved.toFile())
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        try (InputStream output = helper.getInputStream()) {
+            if (!helper.waitFor(10, TimeUnit.SECONDS) || helper.exitValue() != 0) {
+                throw new IOException("Cannot unlock the saved password. Use the Windows account "
+                        + "and computer that created it.");
+            }
+            // The setup script generates 32 random bytes encoded as 44 ASCII characters.
+            byte[] bytes = output.readNBytes(45);
+            try {
+                if (bytes.length != 44) {
+                    throw new IOException("Unexpected saved password format.");
+                }
+                char[] password = new char[bytes.length];
+                for (int i = 0; i < bytes.length; i++) {
+                    password[i] = (char) bytes[i];
+                }
+                return password;
+            } finally {
+                Arrays.fill(bytes, (byte) 0);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Password retrieval interrupted.", e);
+        } finally {
+            helper.destroyForcibly();
+        }
     }
 
 

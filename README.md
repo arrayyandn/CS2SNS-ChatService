@@ -27,11 +27,43 @@ Once support ends, any security bug found later stays unfixed. For example, JDK 
 
 1. Install the **Extension Pack for Java** (VS Code offers it when you open the folder).
 2. Put source files in `src/`. Compiled classes go to `bin/`, which git ignores.
-3. Open a class with a `main` method and press **F5** to run it in the terminal.
+3. Open **Run and Debug** in the left sidebar and select a configuration from
+   the dropdown. Click the green **▶** beside it or press **F5**.
 
 ### 3. Set up TLS (level 2)
 
-From the project root
+Run commands from the project root. Choose one setup method.
+
+#### Windows PowerShell with a generated password
+
+For a new keystore, run this once. For a remote client, include the server's LAN IP
+in the SAN list before generating the certificate, as described below.
+
+```powershell
+.\scripts\Invoke-WithKeystorePassword.ps1 -Generate -Command {
+    keytool -genkeypair -alias chat-server -keyalg RSA -keysize 3072 -validity 365 -dname "CN=ChatServer" -ext "SAN=dns:localhost,ip:127.0.0.1" -keystore certs/server.p12 -storetype PKCS12 -storepass:env CHAT_KEYSTORE_PASSWORD
+    if ($LASTEXITCODE -ne 0) { throw "Keystore creation failed" }
+    keytool -exportcert -alias chat-server -keystore certs/server.p12 -rfc -file certs/server.crt -storepass:env CHAT_KEYSTORE_PASSWORD
+    if ($LASTEXITCODE -ne 0) { throw "Certificate export failed" }
+}
+```
+
+The script generates 32 random bytes, encodes them as Base64 and saves the password
+using [Windows DPAPI](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/convertfrom-securestring)
+in `certs/keystore-password.dpapi`. Keep this file and the keystore private.
+Use the same Windows account and computer to reopen it. If setup fails after the
+password is saved, omit `-Generate` to reuse it and retry only the failed steps.
+
+In VS Code, open **Run and Debug**, select **Server (TLS)** and click the green **▶**.
+On Windows the server uses Windows PowerShell to unlock the saved password
+automatically. An existing `CHAT_KEYSTORE_PASSWORD` value takes priority.
+If the saved file is missing, the server prompts for a password. If it cannot
+decrypt the file, check that you are using the original Windows account and computer.
+
+Only run trusted commands inside the setup block. They and their child processes can read
+`CHAT_KEYSTORE_PASSWORD`. The script restores the previous value when the block ends.
+
+#### Manual setup with a password prompt
 
 ```
 mkdir certs
@@ -44,23 +76,82 @@ For clients on another machine:
 2. Copy `certs/server.crt` into the client's `certs/` folder.
 3. Do not share or commit `certs/server.p12`.
 
-### 4. Keystore password
+### 4. Starting the server with a manually chosen password
 
-Set `CHAT_KEYSTORE_PASSWORD` before starting the server, or type the password when prompted.
+Run the server in an interactive terminal and enter the password when prompted.
 
-PowerShell:
 ```
-$env:CHAT_KEYSTORE_PASSWORD = "your-password"
 java -cp bin chat.ChatServer --tls
-Remove-Item Env:CHAT_KEYSTORE_PASSWORD
 ```
-
-macOS / Linux:
-```
-export CHAT_KEYSTORE_PASSWORD="your-password"
-java -cp bin chat.ChatServer --tls
-unset CHAT_KEYSTORE_PASSWORD
-```
-VS Code: run **Server (TLS)** and type the password when prompted.
+In VS Code, select **Server (TLS)** in **Run and Debug**, start it and type
+the password when prompted.
 
 Do not put the password in `launch.json` or use `setx`.
+
+## Level 4 — Chat between two computers
+
+Open the same project version on both computers. Use a trusted network where
+the devices can communicate. On Windows, run `ipconfig` on each computer
+and note the IPv4 address of its connected Wi-Fi or Ethernet adapter.
+
+1. Start **Server** and **Client** on the server computer. Join the chat.
+2. On the second computer, open **Run and Debug** and select **Client (Remote)**.
+   Click the green **▶** beside the dropdown or press **F5**. Enter
+   the server's IPv4 address. The configuration supplies TCP port 6789.
+   Join with a different name and exchange a test message in each direction.
+3. If connecting fails, check the server address, network isolation and the
+   [Windows Firewall settings](#windows-firewall-test) below.
+4. Quit both clients and stop the plaintext server. Follow section 3 on the
+   server, including its LAN IP in the certificate before generation.
+   Transfer only the public `certs/server.crt` to the same path on the client.
+5. In **Run and Debug**, start **Server (TLS)** on the server computer.
+   Run **Client (TLS)** locally and **Client (Remote TLS)** on the second
+   computer. Enter the same IP used in the certificate. Confirm both clients
+   report TLS 1.3 and exchange messages again.
+
+If TLS fails, compare the certificate fingerprint and IP entries on both
+machines with `keytool -printcert -file certs/server.crt`. A changed server
+IP may require a new certificate. Keep hostname verification enabled.
+
+### Windows Firewall test
+
+With the server running, test from the second computer in PowerShell.
+Replace the example address with the server's LAN IPv4 address.
+
+```powershell
+Test-NetConnection -ComputerName 192.168.1.23 -Port 6789
+```
+
+Check `TcpTestSucceeded`. This command opens a TCP connection and closes it
+without joining the chat. Use **Client (Remote TLS)** to verify the TLS
+handshake and join with a username.
+
+On the server, open `wf.msc` and select **Inbound Rules**. Match the full
+`java.exe` path in the VS Code server terminal to the program in the rule
+properties. Different Java installations can have identical rule names.
+Record the original settings before changing anything. A broader allow rule
+for the same executable can still permit traffic outside a narrower rule.
+
+For our two-laptop test, we temporarily disabled the two broad TCP and UDP
+exceptions for that Java runtime. We then used **New Rule → Custom** to
+create a temporary inbound rule named `CS2SNS Chat Service - TCP 6789`.
+
+| Setting | Value |
+|---|---|
+| Program | Full path to the server's Java executable |
+| Protocol and ports | TCP, local port 6789, any remote port |
+| Local address | Server laptop's Wi-Fi IPv4 address |
+| Remote address | Second laptop's Wi-Fi IPv4 address |
+| Action | Allow the connection |
+| Profile | Only the active Wi-Fi profile, which was Public during our test |
+
+| Firewall state | Result from the second laptop |
+|---|---|
+| Original Java exceptions enabled | TCP connection succeeded |
+| Both exceptions disabled, server still listening | TCP connection failed |
+| Temporary rule enabled, broad exceptions still disabled | TCP connection succeeded and the remote client joined using TLS 1.3 |
+
+After testing, we removed the temporary rule and restored both original
+exceptions. The restricted configuration was temporary. If repeating the
+test, check the active profile with `Get-NetConnectionProfile` and confirm
+both addresses and the Java path still match before enabling a rule.
