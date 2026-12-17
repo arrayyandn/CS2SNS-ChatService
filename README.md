@@ -91,18 +91,16 @@ Do not put the password in `launch.json` or use `setx`.
 ## Level 4 — Chat between two computers
 
 Open the same project version on both computers. Use a trusted network where
-the devices can communicate. On Windows, run `ipconfig` and find the IPv4
-address of the server's connected Wi-Fi or Ethernet adapter.
+the devices can communicate. On Windows, run `ipconfig` on each computer
+and note the IPv4 address of its connected Wi-Fi or Ethernet adapter.
 
 1. Start **Server** and **Client** on the server computer. Join the chat.
 2. On the second computer, open **Run and Debug** and select **Client (Remote)**.
    Click the green **▶** beside the dropdown or press **F5**. Enter
    the server's IPv4 address. The configuration supplies TCP port 6789.
    Join with a different name and exchange a test message in each direction.
-3. If connecting fails, check the address, network isolation and firewall.
-   If an inbound rule is needed, limit it to TCP 6789 on the server's private
-   network and the second computer's IP. Record any changes and remove the
-   temporary rule after testing.
+3. If connecting fails, check the server address, network isolation and the
+   [Windows Firewall settings](#windows-firewall-test) below.
 4. Quit both clients and stop the plaintext server. Follow section 3 on the
    server, including its LAN IP in the certificate before generation.
    Transfer only the public `certs/server.crt` to the same path on the client.
@@ -114,3 +112,46 @@ address of the server's connected Wi-Fi or Ethernet adapter.
 If TLS fails, compare the certificate fingerprint and IP entries on both
 machines with `keytool -printcert -file certs/server.crt`. A changed server
 IP may require a new certificate. Keep hostname verification enabled.
+
+### Windows Firewall test
+
+With the server running, test from the second computer in PowerShell.
+Replace the example address with the server's LAN IPv4 address.
+
+```powershell
+Test-NetConnection -ComputerName 192.168.1.23 -Port 6789
+```
+
+Check `TcpTestSucceeded`. This command opens a TCP connection and closes it
+without joining the chat. Use **Client (Remote TLS)** to verify the TLS
+handshake and join with a username.
+
+On the server, open `wf.msc` and select **Inbound Rules**. Match the full
+`java.exe` path in the VS Code server terminal to the program in the rule
+properties. Different Java installations can have identical rule names.
+Record the original settings before changing anything. A broader allow rule
+for the same executable can still permit traffic outside a narrower rule.
+
+For our two-laptop test, we temporarily disabled the two broad TCP and UDP
+exceptions for that Java runtime. We then used **New Rule → Custom** to
+create a temporary inbound rule named `CS2SNS Chat Service - TCP 6789`.
+
+| Setting | Value |
+|---|---|
+| Program | Full path to the server's Java executable |
+| Protocol and ports | TCP, local port 6789, any remote port |
+| Local address | Server laptop's Wi-Fi IPv4 address |
+| Remote address | Second laptop's Wi-Fi IPv4 address |
+| Action | Allow the connection |
+| Profile | Only the active Wi-Fi profile, which was Public during our test |
+
+| Firewall state | Result from the second laptop |
+|---|---|
+| Original Java exceptions enabled | TCP connection succeeded |
+| Both exceptions disabled, server still listening | TCP connection failed |
+| Temporary rule enabled, broad exceptions still disabled | TCP connection succeeded and the remote client joined using TLS 1.3 |
+
+After testing, we removed the temporary rule and restored both original
+exceptions. The restricted configuration was temporary. If repeating the
+test, check the active profile with `Get-NetConnectionProfile` and confirm
+both addresses and the Java path still match before enabling a rule.
