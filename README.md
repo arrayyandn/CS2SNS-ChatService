@@ -54,14 +54,13 @@ in `certs/keystore-password.dpapi`. Keep this file and the keystore private.
 Use the same Windows account and computer to reopen it. If setup fails after the
 password is saved, omit `-Generate` to reuse it and retry only the failed steps.
 
-After compiling the project, start the TLS server in the VS Code PowerShell terminal.
-The **Server (TLS)** launch configuration does not load the saved password.
+In VS Code, open **Run and Debug**, select **Server (TLS)** and click the green **▶**.
+On Windows the server uses Windows PowerShell to unlock the saved password
+automatically. An existing `CHAT_KEYSTORE_PASSWORD` value takes priority.
+If the saved file is missing, the server prompts for a password. If it cannot
+decrypt the file, check that you are using the original Windows account and computer.
 
-```powershell
-.\scripts\Invoke-WithKeystorePassword.ps1 -Command { java -cp bin chat.ChatServer --tls }
-```
-
-Only run trusted commands inside the block. They and their child processes can read
+Only run trusted commands inside the setup block. They and their child processes can read
 `CHAT_KEYSTORE_PASSWORD`. The script restores the previous value when the block ends.
 
 #### Manual setup with a password prompt
@@ -107,7 +106,7 @@ address of the server's connected Wi-Fi or Ethernet adapter.
 4. Quit both clients and stop the plaintext server. Follow section 3 on the
    server, including its LAN IP in the certificate before generation.
    Transfer only the public `certs/server.crt` to the same path on the client.
-5. Start the TLS server using the command for your password setup.
+5. In **Run and Debug**, start **Server (TLS)** on the server computer.
    Run **Client (TLS)** locally and **Client (Remote TLS)** on the second
    computer. Enter the same IP used in the certificate. Confirm both clients
    report TLS 1.3 and exchange messages again.
