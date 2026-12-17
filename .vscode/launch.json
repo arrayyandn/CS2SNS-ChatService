@@ -37,11 +37,36 @@
     },
     {
       "type": "java",
+      "name": "Client (Remote)",
+      "request": "launch",
+      "mainClass": "chat.ChatClient",
+      "args": ["${input:serverAddress}", "6789"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "java",
+      "name": "Client (Remote TLS)",
+      "request": "launch",
+      "mainClass": "chat.ChatClient",
+      "args": ["${input:serverAddress}", "6789", "--tls"],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "type": "java",
       "name": "Run Current File",
       "request": "launch",
       "mainClass": "${file}",
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}"
+    }
+  ],
+  "inputs": [
+    {
+      "id": "serverAddress",
+      "type": "promptString",
+      "description": "Server LAN IPv4 address (without port)"
     }
   ]
 }

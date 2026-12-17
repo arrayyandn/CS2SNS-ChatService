@@ -27,7 +27,8 @@ Once support ends, any security bug found later stays unfixed. For example, JDK 
 
 1. Install the **Extension Pack for Java** (VS Code offers it when you open the folder).
 2. Put source files in `src/`. Compiled classes go to `bin/`, which git ignores.
-3. Open a class with a `main` method and press **F5** to run it in the terminal.
+3. Open **Run and Debug** in the left sidebar and select a configuration from
+   the dropdown. Click the green **▶** beside it or press **F5**.
 
 ### 3. Set up TLS (level 2)
 
@@ -54,7 +55,7 @@ Use the same Windows account and computer to reopen it. If setup fails after the
 password is saved, omit `-Generate` to reuse it and retry only the failed steps.
 
 After compiling the project, start the TLS server in the VS Code PowerShell terminal.
-The standard F5 configuration does not load the saved password.
+The **Server (TLS)** launch configuration does not load the saved password.
 
 ```powershell
 .\scripts\Invoke-WithKeystorePassword.ps1 -Command { java -cp bin chat.ChatServer --tls }
@@ -83,6 +84,34 @@ Run the server in an interactive terminal and enter the password when prompted.
 ```
 java -cp bin chat.ChatServer --tls
 ```
-VS Code: run **Server (TLS)** and type the password when prompted.
+In VS Code, select **Server (TLS)** in **Run and Debug**, start it and type
+the password when prompted.
 
 Do not put the password in `launch.json` or use `setx`.
+
+## Level 4 — Chat between two computers
+
+Open the same project version on both computers. Use a trusted network where
+the devices can communicate. On Windows, run `ipconfig` and find the IPv4
+address of the server's connected Wi-Fi or Ethernet adapter.
+
+1. Start **Server** and **Client** on the server computer. Join the chat.
+2. On the second computer, open **Run and Debug** and select **Client (Remote)**.
+   Click the green **▶** beside the dropdown or press **F5**. Enter
+   the server's IPv4 address. The configuration supplies TCP port 6789.
+   Join with a different name and exchange a test message in each direction.
+3. If connecting fails, check the address, network isolation and firewall.
+   If an inbound rule is needed, limit it to TCP 6789 on the server's private
+   network and the second computer's IP. Record any changes and remove the
+   temporary rule after testing.
+4. Quit both clients and stop the plaintext server. Follow section 3 on the
+   server, including its LAN IP in the certificate before generation.
+   Transfer only the public `certs/server.crt` to the same path on the client.
+5. Start the TLS server using the command for your password setup.
+   Run **Client (TLS)** locally and **Client (Remote TLS)** on the second
+   computer. Enter the same IP used in the certificate. Confirm both clients
+   report TLS 1.3 and exchange messages again.
+
+If TLS fails, compare the certificate fingerprint and IP entries on both
+machines with `keytool -printcert -file certs/server.crt`. A changed server
+IP may require a new certificate. Keep hostname verification enabled.
